@@ -1,0 +1,1133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>INVISIBLE — Community Inclusion Map (Live Free Map + Real-Time i18n)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root {
+      --background: #f7f6f2;
+      --card: #ffffff;
+      --content: #f1f5f9;
+      --border: #cbd5e1;
+      --card-border: #cbd5e1;
+      --foreground: #0f172a;
+      --muted-foreground: #475569;
+      --primary: #0f766e;
+      --primary-foreground: #ffffff;
+    }
+    html.hc-mode {
+      --background: #ffffff;
+      --card: #ffffff;
+      --content: #f3f4f6;
+      --border: #000000;
+      --foreground: #000000;
+      --muted-foreground: #111827;
+      --primary: #004d40;
+    }
+    html.hc-mode .hc-border {
+      border-width: 2px !important;
+      border-color: var(--foreground) !important;
+    }
+    html.large-text-mode {
+      font-size: 18px;
+    }
+    #leaflet-map-host {
+      height: 460px;
+      width: 100%;
+      background-color: #ebe8df;
+      background-image: linear-gradient(to right, rgba(15,23,42,0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(15,23,42,0.04) 1px, transparent 1px);
+      background-size: 36px 36px;
+    }
+    .custom-map-pin {
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 12px;
+      border: 2px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.35);
+    }
+    .custom-map-pin--ai { background: #7e22ce; }
+    .custom-map-pin--default { background: #0f766e; }
+    .custom-map-pin--selected { transform: scale(1.18); outline: 3px solid #0f172a; }
+    .zone-poly { transition: opacity 0.15s ease; cursor: pointer; }
+    .pin-marker { cursor: pointer; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <a href="#main-workspace" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-3 focus:py-2 focus:rounded bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold" id="skip-link">
+    Skip to main content
+  </a>
+
+  <div class="min-w-0 flex flex-col">
+    <header class="sticky top-0 z-30 bg-[var(--card)] border-b border-[var(--border)] px-3 sm:px-5 py-3 hc-border">
+      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-extrabold text-sm shrink-0" aria-hidden="true">IN</div>
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 class="text-base sm:text-lg font-extrabold tracking-tight m-0">INVISIBLE</h1>
+              <span id="mode-pill" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-[var(--content)] border border-[var(--border)] text-[var(--muted-foreground)]">
+                Free Live Map + Real-Time i18n
+              </span>
+            </div>
+            <p id="brand-tagline" class="text-xs text-[var(--muted-foreground)] m-0"></p>
+          </div>
+        </div>
+
+        <nav class="flex flex-wrap items-center gap-2" aria-label="Workspace controls">
+          <label class="inline-flex items-center gap-1.5 text-xs font-semibold">
+            <span aria-hidden="true">🌐</span>
+            <select id="page-lang-select" aria-label="Page language" class="px-2 py-1.5 rounded-md text-xs font-semibold border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hc-border">
+              <option value="en">English</option>
+              <option value="de">Deutsch</option>
+              <option value="hi">हिन्दी (Hindi)</option>
+              <option value="es">Español</option>
+              <option value="tr">Türkçe</option>
+              <option value="uk">Українська</option>
+            </select>
+          </label>
+
+          <div class="inline-flex p-0.5 rounded-lg bg-[var(--content)] border border-[var(--border)] hc-border" role="group" aria-label="Perspective lens">
+            <button type="button" id="lens-individual" class="px-2.5 py-1.5 rounded-md text-xs font-semibold transition" aria-pressed="true"></button>
+            <button type="button" id="lens-organizer" class="px-2.5 py-1.5 rounded-md text-xs font-semibold transition" aria-pressed="false"></button>
+          </div>
+
+          <div class="inline-flex p-0.5 rounded-lg bg-[var(--content)] border border-[var(--border)] hc-border" role="group" aria-label="Display mode">
+            <button type="button" id="view-map" class="px-2.5 py-1.5 rounded-md text-xs font-semibold transition" aria-pressed="true"></button>
+            <button type="button" id="view-list" class="px-2.5 py-1.5 rounded-md text-xs font-semibold transition" aria-pressed="false"></button>
+          </div>
+
+          <button type="button" id="btn-large-text" class="px-2.5 py-1.5 rounded-md text-xs font-semibold border border-[var(--border)] bg-[var(--card)] hc-border" aria-pressed="false"></button>
+          <button type="button" id="btn-high-contrast" class="px-2.5 py-1.5 rounded-md text-xs font-semibold border border-[var(--border)] bg-[var(--card)] hc-border" aria-pressed="false"></button>
+          <button type="button" id="btn-safety-center" class="px-2.5 py-1.5 rounded-md text-xs font-semibold border border-[var(--border)] bg-[var(--card)] hc-border inline-flex items-center gap-1.5">
+            <span id="lbl-safety-qa"></span>
+            <span id="open-report-badge" class="px-1.5 py-0.5 rounded-full text-xs font-bold bg-[#f3e8ff] text-[#6b21a8] border border-[#7e22ce]">0</span>
+          </button>
+          <button type="button" id="btn-crisis-help" class="px-2.5 py-1.5 rounded-md text-xs font-semibold border border-[#b91c1c] text-[#b91c1c] bg-[var(--card)] hc-border"></button>
+        </nav>
+      </div>
+    </header>
+
+    <section class="bg-[var(--card)] border-b border-[var(--border)] px-3 sm:px-5 py-3 hc-border" aria-label="Filter communities and participation gaps">
+      <div class="max-w-7xl mx-auto space-y-2.5">
+        <div class="flex items-center gap-2">
+          <div class="flex-1 min-w-0">
+            <label for="filter-search" id="lbl-search" class="sr-only"></label>
+            <input id="filter-search" type="search" class="w-full px-3 py-2 text-xs sm:text-sm rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hc-border" />
+          </div>
+          <button type="button" id="btn-toggle-filters" class="sm:hidden px-3 py-2 rounded-md text-xs font-semibold border border-[var(--border)] bg-[var(--content)] shrink-0" aria-expanded="false">Filters</button>
+          <button type="button" id="btn-reset-filters" class="px-3 py-2 rounded-md text-xs font-semibold border border-[var(--border)] bg-[var(--card)] shrink-0 hc-border"></button>
+        </div>
+
+        <div id="advanced-filters" class="hidden sm:block space-y-2.5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            <div>
+              <label for="filter-category" id="lbl-support-need" class="block text-xs font-semibold text-[var(--muted-foreground)] mb-1"></label>
+              <select id="filter-category" class="w-full px-2.5 py-1.5 text-xs rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hc-border"></select>
+            </div>
+            <div>
+              <label for="filter-language" id="lbl-language" class="block text-xs font-semibold text-[var(--muted-foreground)] mb-1"></label>
+              <select id="filter-language" class="w-full px-2.5 py-1.5 text-xs rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hc-border"></select>
+            </div>
+            <div>
+              <label for="filter-format" id="lbl-format" class="block text-xs font-semibold text-[var(--muted-foreground)] mb-1"></label>
+              <select id="filter-format" class="w-full px-2.5 py-1.5 text-xs rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hc-border"></select>
+            </div>
+            <div>
+              <label for="filter-sort" id="lbl-sort" class="block text-xs font-semibold text-[var(--muted-foreground)] mb-1"></label>
+              <select id="filter-sort" class="w-full px-2.5 py-1.5 text-xs rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hc-border"></select>
+            </div>
+          </div>
+
+          <div id="accessibility-pills" class="flex flex-wrap gap-1.5 items-center" role="group" aria-label="Accessibility and gap filters"></div>
+        </div>
+      </div>
+    </section>
+
+    <main id="main-workspace" class="max-w-7xl w-full mx-auto px-3 sm:px-5 py-4 space-y-4">
+      <div id="quarantine-banner" class="hidden rounded-lg border border-[#b45309] bg-[#fef3c7] text-[#78350f] px-3.5 py-2.5 text-xs sm:text-sm font-semibold" role="status"></div>
+
+      <div id="map-view-container" class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <div class="lg:col-span-7 space-y-3 min-w-0">
+          <section class="rounded-xl bg-[var(--card)] border border-[var(--border)] overflow-hidden hc-border" aria-label="Interactive Community Inclusion Map">
+            <div class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 border-b border-[var(--border)]">
+              <div class="flex flex-wrap gap-1.5" role="group" aria-label="Map layers">
+                <button type="button" id="layer-gaps" class="px-2.5 py-1 rounded-full text-xs font-semibold border transition" aria-pressed="true"></button>
+                <button type="button" id="layer-activities" class="px-2.5 py-1 rounded-full text-xs font-semibold border transition" aria-pressed="true"></button>
+                <button type="button" id="layer-high-only" class="px-2.5 py-1 rounded-full text-xs font-semibold border transition" aria-pressed="false"></button>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <label for="map-provider-select" id="lbl-map-api" class="text-xs font-bold"></label>
+                <select id="map-provider-select" class="px-2 py-1 rounded text-xs font-semibold border border-[var(--border)] bg-[var(--background)]"></select>
+                <button type="button" id="btn-google-key" class="px-2.5 py-1 rounded-md text-xs font-semibold border border-[var(--border)] bg-[var(--card)]"></button>
+                <button type="button" id="btn-open-table-inline" class="px-2.5 py-1 rounded-md text-xs font-semibold border border-[var(--border)] bg-[var(--content)]"></button>
+              </div>
+            </div>
+
+            <div class="relative w-full bg-[var(--content)]">
+              <div id="leaflet-map-host"></div>
+              <div id="google-map-host" class="hidden" style="height:460px;width:100%;"></div>
+              <!-- Offline SVG fallback if Leaflet CDN is unreachable -->
+              <svg id="svg-fallback-map" viewBox="0 0 720 440" class="hidden w-full h-auto" role="img" aria-label="Offline Munich map fallback">
+                <g id="svg-zones-layer"></g>
+                <g id="svg-pins-layer"></g>
+              </svg>
+            </div>
+
+            <div class="px-3.5 py-2.5 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div id="legend-chips" class="flex flex-wrap items-center gap-1.5"></div>
+              <span id="lbl-privacy-shield" class="font-semibold text-[var(--muted-foreground)]"></span>
+            </div>
+          </section>
+
+          <section class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-3.5 hc-border" aria-label="Quick neighborhood selector">
+            <h2 id="quick-zone-heading" class="text-sm font-bold m-0 mb-2.5"></h2>
+            <div id="quick-zone-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4 gap-2"></div>
+          </section>
+        </div>
+
+        <div class="lg:col-span-5 space-y-3 min-w-0">
+          <aside id="zone-insight-panel" class="hidden rounded-xl bg-[var(--card)] border-2 border-[var(--primary)] p-4 space-y-3 hc-border" aria-label="Selected neighborhood insights"></aside>
+
+          <section class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 space-y-3 hc-border" aria-label="Discoverable communities and events">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 id="discovery-heading" class="text-sm sm:text-base font-bold m-0"></h2>
+                <p id="lbl-rsvp-hint" class="text-xs text-[var(--muted-foreground)] m-0"></p>
+              </div>
+              <button type="button" id="btn-clear-zone" class="hidden px-2.5 py-1 rounded-md text-xs font-semibold border border-[var(--border)] bg-[var(--content)]"></button>
+            </div>
+            <div id="activity-list" class="space-y-2.5"></div>
+          </section>
+        </div>
+      </div>
+
+      <div id="list-view-container" class="hidden space-y-4">
+        <section class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 space-y-3 hc-border" aria-label="Accessible neighborhood gap table">
+          <div>
+            <h2 id="lbl-table-heading" class="text-base font-bold m-0"></h2>
+            <p id="lbl-table-subtitle" class="text-xs text-[var(--muted-foreground)] m-0 mt-0.5"></p>
+          </div>
+          <div class="overflow-x-auto border border-[var(--border)] rounded-lg">
+            <table class="w-full text-left border-collapse text-xs sm:text-sm">
+              <caption id="lbl-table-caption" class="text-left px-3 py-2 font-bold bg-[var(--content)] border-b border-[var(--border)]"></caption>
+              <thead>
+                <tr class="border-b border-[var(--border)] bg-[var(--card)] text-xs uppercase text-[var(--muted-foreground)]">
+                  <th scope="col" id="th-neighborhood" class="px-3 py-2.5"></th>
+                  <th scope="col" id="th-status" class="px-3 py-2.5"></th>
+                  <th scope="col" id="th-demand" class="px-3 py-2.5"></th>
+                  <th scope="col" id="th-supply" class="px-3 py-2.5"></th>
+                  <th scope="col" id="th-need" class="px-3 py-2.5"></th>
+                  <th scope="col" id="th-actions" class="px-3 py-2.5"></th>
+                </tr>
+              </thead>
+              <tbody id="accessible-table-body"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 space-y-3 hc-border" aria-label="Accessible communities list">
+          <h2 id="list-discovery-heading" class="text-base font-bold m-0"></h2>
+          <div id="list-activity-cards" class="space-y-2.5"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div id="modal-root" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" role="presentation"></div>
+  <div aria-live="polite" aria-atomic="true">
+    <div id="toast-banner" class="hidden fixed bottom-4 right-4 z-50 max-w-sm px-4 py-2.5 rounded-lg bg-[var(--foreground)] text-[var(--background)] text-xs sm:text-sm font-semibold shadow-xl"></div>
+  </div>
+
+  <script>
+    (function () {
+      const K_THRESHOLD = 5;
+      const QUARANTINE_THRESHOLD = 2;
+
+      const FILTER_LANG_TO_UI = {
+        English: 'en',
+        German: 'de',
+        Hindi: 'hi',
+        Spanish: 'es',
+        Turkish: 'tr',
+        Ukrainian: 'uk',
+      };
+
+      const I18N = {
+        en: {
+          skip: 'Skip to main content',
+          tagline: 'Community Inclusion Map · One world. No one invisible.',
+          ind: 'Individual', org: 'Organization / NGO',
+          mapView: 'Map View', accList: 'Accessible List',
+          largeText: 'Large Text', highContrast: 'High Contrast',
+          safetyQa: 'Safety & QA', urgentHelp: 'Urgent Help',
+          searchPh: 'Search study buddy, senior, Hindi, quiet...',
+          supportNeed: 'Support Need', allNeeds: 'All Needs',
+          language: 'Language', anyLang: 'Any Language',
+          format: 'Format', fmtAll: 'In-person & Online', fmtIn: 'In-person Only', fmtOn: 'Online / Hybrid',
+          sort: 'Sort By', sAi: 'AI Match & Welcoming', sGap: 'Highest Gap Priority', sSoon: 'Soonest Upcoming', sWel: 'Highest Welcoming Score',
+          highGapOnly: 'High-Gap Zones Only', reset: 'Reset',
+          layerGaps: 'Participation Gaps Layer', layerActs: 'Communities & Events', layerHigh: 'Highlight High Gaps',
+          mapApi: 'Map API', bVoy: 'Carto Voyager (Free)', bOsm: 'OpenStreetMap (Free)', bLight: 'Carto Light (Free)', bGoogle: 'Google Maps (Free Tier)',
+          connectGKey: 'Connect Google Key', gKeyActive: 'Google Key Active',
+          openTable: 'Open Keyboard Table',
+          shieldLegend: 'k-Anonymity Privacy Shield (min 5 signals)',
+          quickZone: 'Neighborhood Inclusion Gaps (Click to Inspect)',
+          protected: 'Protected (<5)', signals: 'signals', active: 'active',
+          close: 'Close',
+          privacyTitle: 'Privacy Protected Area',
+          privacyBody: 'Exact count hidden to protect privacy because fewer than 5 anonymous check-ins have been recorded here.',
+          statSignals: 'Signals', statSupply: 'Supply', statScore: 'Gap Score',
+          unmetHeading: 'Aggregated Unmet Needs',
+          shareSignal: 'Share Voluntary Anonymous Need Signal',
+          addSignal: 'Add Anonymous Signal (+1)',
+          ngoHint: 'NGO / University Action:',
+          proposeBtn: '+ Propose Activity to Close Gap',
+          commHeading: (n) => `Communities & Activities (${n})`,
+          rsvpHint: 'Use Anonymous RSVP to bookmark privately under an alias.',
+          quarantineNotice: (n) => `Safety protection active: ${n} listing(s) temporarily paused pending moderation review.`,
+          noMatch: 'No communities match your current filters.',
+          noMatchBody: 'Try resetting filters or clearing the selected neighborhood.',
+          focus: 'Focus', aiMatch: 'AI Match', aiNote: 'AI Matching note:', gapResp: 'Gap-Response',
+          rsvpBtn: 'Anonymous RSVP', goingAs: (a) => `Going anonymously as ${a}`,
+          feedbackBtn: 'Give Feedback', reportBtn: 'Report Issue',
+          tableHeading: 'Aggregated Participation Gaps (Keyboard & Screen-Reader Table)',
+          tableSubtitle: 'Full data parity with the map. Areas with fewer than 5 anonymous signals are masked for privacy.',
+          tableCaption: 'Neighborhood Participation Gap Summary (Sorted by Unmet Need)',
+          thHood: 'Neighborhood', thStatus: 'Gap Status', thDemand: 'Anonymous Demand', thSupply: 'Active Supply', thNeed: 'Top Unmet Need', thAct: 'Actions',
+          withheld: 'Withheld for privacy', balanced: 'Balanced', inspectMap: 'Inspect on Map',
+          types: { event: 'Event', community: 'Community', support_hub: 'Support Hub' },
+          cats: {
+            international_students: 'International Students',
+            senior_digital: 'Senior Digital Help',
+            study_buddies: 'Study Buddies',
+            remote_workers: 'Remote Workers',
+            peer_support: 'Peer Support',
+            language_exchange: 'Language Exchange',
+            accessible_online: 'Accessible Online Spaces',
+          },
+          acc: {
+            anonymous_friendly: 'Anonymous-Friendly',
+            wheelchair_accessible: 'Wheelchair Accessible',
+            senior_friendly: 'Senior-Friendly',
+            sensory_friendly: 'Quiet / Sensory-Friendly',
+            screen_reader_friendly: 'Screen-Reader Friendly',
+            online_hybrid: 'Online / Hybrid Option',
+          },
+          gaps: {
+            high_gap: ['High Unmet Need', 'High Gap'],
+            emerging_gap: ['Emerging Gap', 'Emerging'],
+            well_supported: ['Well Supported', 'Supported'],
+            privacy_masked: ['Privacy Protected (<5)', 'Masked (<5)'],
+          },
+          repTitle: 'Report Safety or Accessibility Issue',
+          fbTitle: 'Post-Activity Welcoming Check',
+          propTitle: 'Propose Activity to Close Gap',
+          scTitle: 'Safety, Moderation & Feedback Center',
+          crisisTitle: 'Urgent & Crisis Support Resources',
+          cancel: 'Cancel', submit: 'Submit', publish: 'Publish Program', done: 'Done', resetDemo: 'Reset Demo Data',
+        },
+        de: {
+          skip: 'Zum Hauptinhalt springen',
+          tagline: 'Community-Inklusionskarte · Eine Welt. Niemand unsichtbar.',
+          ind: 'Einzelperson', org: 'Organisation / NGO',
+          mapView: 'Kartenansicht', accList: 'Barrierefreie Liste',
+          largeText: 'Große Schrift', highContrast: 'Hoher Kontrast',
+          safetyQa: 'Sicherheit & QA', urgentHelp: 'Akute Hilfe',
+          searchPh: 'Suche Lerngruppe, Senioren, Hindi, ruhig...',
+          supportNeed: 'Unterstützungsbedarf', allNeeds: 'Alle Bedarfe',
+          language: 'Sprache', anyLang: 'Alle Sprachen',
+          format: 'Format', fmtAll: 'Vor Ort & Online', fmtIn: 'Nur vor Ort', fmtOn: 'Online / Hybrid',
+          sort: 'Sortierung', sAi: 'KI-Match & Willkommen', sGap: 'Höchste Lücke', sSoon: 'Nächster Termin', sWel: 'Beste Bewertung',
+          highGapOnly: 'Nur hohe Lücken', reset: 'Zurücksetzen',
+          layerGaps: 'Teilhabelücken-Ebene', layerActs: 'Gruppen & Termine', layerHigh: 'Hohe Lücken hervorheben',
+          mapApi: 'Karten-API', bVoy: 'Carto Voyager (Kostenlos)', bOsm: 'OpenStreetMap (Kostenlos)', bLight: 'Carto Hell (Kostenlos)', bGoogle: 'Google Maps (Free Tier)',
+          connectGKey: 'Google-Key verbinden', gKeyActive: 'Google-Key aktiv',
+          openTable: 'Tastatur-Tabelle öffnen',
+          shieldLegend: 'k-Anonymitätsschutz (mind. 5 Signale)',
+          quickZone: 'Stadtteil-Teilhabelücken (Zur Prüfung klicken)',
+          protected: 'Geschützt (<5)', signals: 'Signale', active: 'aktiv',
+          close: 'Schließen',
+          privacyTitle: 'Datenschutzgeschützter Bereich',
+          privacyBody: 'Genaue Anzahl zum Schutz der Privatsphäre ausgeblendet (weniger als 5 anonyme Signale).',
+          statSignals: 'Signale', statSupply: 'Angebote', statScore: 'Lücken-Wert',
+          unmetHeading: 'Ungedeckte Bedarfe',
+          shareSignal: 'Anonymes Bedarfssignal teilen',
+          addSignal: 'Anonymes Signal senden (+1)',
+          ngoHint: 'NGO / Hochschule:',
+          proposeBtn: '+ Aktivität gegen Lücke vorschlagen',
+          commHeading: (n) => `Communities & Aktivitäten (${n})`,
+          rsvpHint: 'Mit „Anonyme Zusage“ privat unter einem Pseudonym vormerken.',
+          quarantineNotice: (n) => `Sicherheitsschutz aktiv: ${n} Eintrag/Einträge vorübergehend pausiert.`,
+          noMatch: 'Keine Gruppen passen zu den aktuellen Filtern.',
+          noMatchBody: 'Filter zurücksetzen oder Stadtteil-Auswahl aufheben.',
+          focus: 'Fokus', aiMatch: 'KI-Match', aiNote: 'KI-Hinweis:', gapResp: 'Bedarfs-Angebot',
+          rsvpBtn: 'Anonyme Zusage', goingAs: (a) => `Anonym dabei als ${a}`,
+          feedbackBtn: 'Feedback geben', reportBtn: 'Problem melden',
+          tableHeading: 'Aggregierte Teilhabelücken (Barrierefreie Tabelle)',
+          tableSubtitle: 'Vollständige Datenparität zur Karte. Gebiete unter 5 Signalen bleiben maskiert.',
+          tableCaption: 'Übersicht der Teilhabelücken nach Stadtteil',
+          thHood: 'Stadtteil', thStatus: 'Status', thDemand: 'Anonymer Bedarf', thSupply: 'Angebote', thNeed: 'Größter Bedarf', thAct: 'Aktionen',
+          withheld: 'Verborgen (Datenschutz)', balanced: 'Ausgeglichen', inspectMap: 'Auf Karte zeigen',
+          types: { event: 'Termin', community: 'Community', support_hub: 'Anlaufstelle' },
+          cats: {
+            international_students: 'Internationale Studierende',
+            senior_digital: 'Digitale Hilfe für Senior:innen',
+            study_buddies: 'Lernpartner:innen',
+            remote_workers: 'Remote-Arbeitende',
+            peer_support: 'Peer-Unterstützung',
+            language_exchange: 'Sprachaustausch',
+            accessible_online: 'Barrierefreie Online-Räume',
+          },
+          acc: {
+            anonymous_friendly: 'Anonym möglich',
+            wheelchair_accessible: 'Rollstuhlgerecht',
+            senior_friendly: 'Seniorenfreundlich',
+            sensory_friendly: 'Ruhig / Reizarm',
+            screen_reader_friendly: 'Screenreader-geeignet',
+            online_hybrid: 'Online / Hybrid',
+          },
+          gaps: {
+            high_gap: ['Große Teilhabelücke', 'Hohe Lücke'],
+            emerging_gap: ['Wachsender Bedarf', 'Wachsend'],
+            well_supported: ['Gut versorgt', 'Gut versorgt'],
+            privacy_masked: ['Datenschutz (<5)', 'Maskiert (<5)'],
+          },
+          repTitle: 'Sicherheits- oder Barrierefreiheitsproblem melden',
+          fbTitle: 'Willkommens-Check nach dem Treffen',
+          propTitle: 'Neue Aktivität gegen Teilhabelücke vorschlagen',
+          scTitle: 'Sicherheits-, Moderations- & Feedback-Zentrale',
+          crisisTitle: 'Akute Hilfs- & Krisenangebote',
+          cancel: 'Abbrechen', submit: 'Absenden', publish: 'Veröffentlichen', done: 'Fertig', resetDemo: 'Demo zurücksetzen',
+        },
+        hi: {
+          skip: 'मुख्य सामग्री पर जाएँ',
+          tagline: 'कम्युनिटी इन्क्लूज़न मैप · एक दुनिया। कोई भी अदृश्य नहीं।',
+          ind: 'व्यक्ति', org: 'संगठन / NGO',
+          mapView: 'मैप दृश्य', accList: 'सुलभ सूची',
+          largeText: 'बड़ा टेक्स्ट', highContrast: 'उच्च कंट्रास्ट',
+          safetyQa: 'सुरक्षा और QA', urgentHelp: 'तत्काल मदद',
+          searchPh: 'खोजें: study buddy, senior, Hindi, quiet...',
+          supportNeed: 'सहायता आवश्यकता', allNeeds: 'सभी आवश्यकताएँ',
+          language: 'भाषा', anyLang: 'कोई भी भाषा',
+          format: 'प्रारूप', fmtAll: 'ऑफ़लाइन और ऑनलाइन', fmtIn: 'केवल ऑफ़लाइन', fmtOn: 'ऑनलाइन / हाइब्रिड',
+          sort: 'क्रम', sAi: 'AI मैच और स्वागत', sGap: 'सबसे बड़ी कमी', sSoon: 'जल्द आने वाले', sWel: 'उच्चतम स्कोर',
+          highGapOnly: 'केवल अधिक कमी वाले क्षेत्र', reset: 'रीसेट करें',
+          layerGaps: 'भागीदारी कमी लेयर', layerActs: 'समुदाय और कार्यक्रम', layerHigh: 'अधिक कमी हाइलाइट',
+          mapApi: 'मैप API', bVoy: 'Carto Voyager (मुफ़्त)', bOsm: 'OpenStreetMap (मुफ़्त)', bLight: 'Carto Light (मुफ़्त)', bGoogle: 'Google Maps (फ़्री टियर)',
+          connectGKey: 'Google कुंजी जोड़ें', gKeyActive: 'Google कुंजी सक्रिय',
+          openTable: 'कीबोर्ड तालिका खोलें',
+          shieldLegend: 'k-गुमनामी सुरक्षा कवच (न्यूनतम 5 संकेत)',
+          quickZone: 'मोहल्ला भागीदारी कमियाँ (जाँच के लिए चुनें)',
+          protected: 'संरक्षित (<5)', signals: 'संकेत', active: 'सक्रिय',
+          close: 'बंद करें',
+          privacyTitle: 'गोपनीयता संरक्षित क्षेत्र',
+          privacyBody: 'गोपनीयता की सुरक्षा के लिए सटीक संख्या छिपाई गई है क्योंकि यहाँ 5 से कम गुमनाम संकेत हैं।',
+          statSignals: 'संकेत', statSupply: 'आपूर्ति', statScore: 'गैप स्कोर',
+          unmetHeading: 'अपूर्ण आवश्यकताएँ',
+          shareSignal: 'स्वैच्छिक गुमनाम संकेत साझा करें',
+          addSignal: 'गुमनाम संकेत जोड़ें (+1)',
+          ngoHint: 'NGO / विश्वविद्यालय कार्रवाई:',
+          proposeBtn: '+ कमी दूर करने हेतु गतिविधि प्रस्तावित करें',
+          commHeading: (n) => `समुदाय और गतिविधियाँ (${n})`,
+          rsvpHint: 'उपनाम के साथ निजी रूप से जुड़ने के लिए गुमनाम RSVP दबाएँ।',
+          quarantineNotice: (n) => `सुरक्षा कवच सक्रिय: ${n} सूची समीक्षा तक अस्थायी रूप से रोकी गई है।`,
+          noMatch: 'वर्तमान फ़िल्टर से कोई समुदाय मेल नहीं खाता।',
+          noMatchBody: 'फ़िल्टर रीसेट करें या चयनित क्षेत्र हटाएँ।',
+          focus: 'फ़ोकस', aiMatch: 'AI मैच', aiNote: 'AI मिलान नोट:', gapResp: 'कमी-समाधान',
+          rsvpBtn: 'गुमनाम RSVP', goingAs: (a) => `गुमनाम शामिल: ${a}`,
+          feedbackBtn: 'फ़ीडबैक दें', reportBtn: 'रिपोर्ट करें',
+          tableHeading: 'समेकित भागीदारी कमियाँ (कीबोर्ड और स्क्रीन-रीडर तालिका)',
+          tableSubtitle: 'मानचित्र के समान पूर्ण डेटा। 5 से कम संकेतों वाले क्षेत्र गोपनीय रखे गए हैं।',
+          tableCaption: 'मोहल्ला भागीदारी कमी सारांश',
+          thHood: 'मोहल्ला', thStatus: 'स्थिति', thDemand: 'गुमनाम माँग', thSupply: 'आपूर्ति', thNeed: 'मुख्य आवश्यकता', thAct: 'कार्रवाई',
+          withheld: 'गोपनीयता हेतु छिपाया गया', balanced: 'संतुलित', inspectMap: 'मैप पर देखें',
+          types: { event: 'कार्यक्रम', community: 'समुदाय', support_hub: 'सहायता केंद्र' },
+          cats: {
+            international_students: 'अंतरराष्ट्रीय छात्र',
+            senior_digital: 'वरिष्ठ डिजिटल सहायता',
+            study_buddies: 'अध्ययन साथी',
+            remote_workers: 'रिमोट कर्मचारी',
+            peer_support: 'सहकर्मी सहायता',
+            language_exchange: 'भाषा विनिमय',
+            accessible_online: 'सुलभ ऑनलाइन स्थान',
+          },
+          acc: {
+            anonymous_friendly: 'गुमनाम-अनुकूल',
+            wheelchair_accessible: 'व्हीलचेयर सुलभ',
+            senior_friendly: 'वरिष्ठ-अनुकूल',
+            sensory_friendly: 'शांत / संवेदी-अनुकूल',
+            screen_reader_friendly: 'स्क्रीन-रीडर अनुकूल',
+            online_hybrid: 'ऑनलाइन / हाइब्रिड',
+          },
+          gaps: {
+            high_gap: ['उच्च अपूर्ण आवश्यकता', 'अधिक कमी'],
+            emerging_gap: ['उभरती कमी', 'उभरती'],
+            well_supported: ['अच्छा समर्थन', 'समर्थित'],
+            privacy_masked: ['गोपनीयता संरक्षित (<5)', 'छिपा (<5)'],
+          },
+          repTitle: 'सुरक्षा या सुगम्यता समस्या रिपोर्ट करें',
+          fbTitle: 'गतिविधि के बाद स्वागत जाँच',
+          propTitle: 'कमी दूर करने हेतु गतिविधि प्रस्तावित करें',
+          scTitle: 'सुरक्षा, मॉडरेशन और फ़ीडबैक केंद्र',
+          crisisTitle: 'तत्काल और संकट सहायता संसाधन',
+          cancel: 'रद्द करें', submit: 'भेजें', publish: 'प्रकाशित करें', done: 'पूर्ण', resetDemo: 'डेमो रीसेट करें',
+        },
+      };
+      I18N.es = {
+        ...I18N.en,
+        skip: 'Saltar al contenido principal',
+        tagline: 'Mapa de Inclusión Comunitaria · Un mundo. Nadie invisible.',
+        ind: 'Persona', org: 'Organización / ONG',
+        mapView: 'Vista Mapa', accList: 'Lista Accesible',
+        largeText: 'Texto Grande', highContrast: 'Alto Contraste',
+        safetyQa: 'Seguridad y QA', urgentHelp: 'Ayuda Urgente',
+        supportNeed: 'Necesidad', allNeeds: 'Todas', language: 'Idioma', anyLang: 'Cualquier Idioma',
+        format: 'Formato', sort: 'Ordenar', reset: 'Restablecer',
+        layerGaps: 'Capa de Brechas', layerActs: 'Comunidades y Eventos', layerHigh: 'Altas Brechas',
+        openTable: 'Abrir Tabla Accesible', mapApi: 'API de Mapa',
+        quickZone: 'Brechas por Barrio (Clic para Inspeccionar)',
+        commHeading: (n) => `Comunidades y Actividades (${n})`,
+        rsvpBtn: 'Reserva Anónima', goingAs: (a) => `Asistiendo como ${a}`,
+        feedbackBtn: 'Opinión', reportBtn: 'Reportar',
+        tableHeading: 'Brechas de Participación Agregadas (Tabla Accesible)',
+        cats: {
+          international_students: 'Estudiantes Internacionales',
+          senior_digital: 'Ayuda Digital para Mayores',
+          study_buddies: 'Compañeros de Estudio',
+          remote_workers: 'Trabajadores Remotos',
+          peer_support: 'Apoyo entre Pares',
+          language_exchange: 'Intercambio de Idiomas',
+          accessible_online: 'Espacios Online Accesibles',
+        },
+        gaps: {
+          high_gap: ['Alta Brecha', 'Alta Brecha'],
+          emerging_gap: ['Brecha Emergente', 'Emergente'],
+          well_supported: ['Bien Cubierto', 'Cubierto'],
+          privacy_masked: ['Privacidad Protegida (<5)', 'Oculto (<5)'],
+        },
+      };
+      I18N.tr = {
+        ...I18N.en,
+        skip: 'Ana içeriğe geç',
+        tagline: 'Topluluk Kapsayıcılık Haritası · Tek dünya. Kimse görünmez değil.',
+        ind: 'Bireysel', org: 'Kurum / STK',
+        mapView: 'Harita Görünümü', accList: 'Erişilebilir Liste',
+        largeText: 'Büyük Yazı', highContrast: 'Yüksek Kontrast',
+        safetyQa: 'Güvenlik & QA', urgentHelp: 'Acil Yardım',
+        supportNeed: 'Destek İhtiyacı', allNeeds: 'Tümü', language: 'Dil', anyLang: 'Tüm Diller',
+        format: 'Biçim', sort: 'Sırala', reset: 'Sıfırla',
+        layerGaps: 'Katılım Açıkları', layerActs: 'Topluluklar', layerHigh: 'Yüksek Açıklar',
+        openTable: 'Erişilebilir Tabloyu Aç', mapApi: 'Harita API',
+        quickZone: 'Mahalle Katılım Açıkları (İncelemek için Tıklayın)',
+        commHeading: (n) => `Topluluklar ve Etkinlikler (${n})`,
+        rsvpBtn: 'Anonim Katılım', goingAs: (a) => `Anonim: ${a}`,
+        feedbackBtn: 'Geri Bildirim', reportBtn: 'Bildir',
+        tableHeading: 'Toplu Katılım Açıkları (Erişilebilir Tablo)',
+        cats: {
+          international_students: 'Uluslararası Öğrenciler',
+          senior_digital: 'Yaşlılar İçin Dijital Destek',
+          study_buddies: 'Çalışma Arkadaşları',
+          remote_workers: 'Uzaktan Çalışanlar',
+          peer_support: 'Akran Desteği',
+          language_exchange: 'Dil Değişimi',
+          accessible_online: 'Erişilebilir Çevrimiçi Alanlar',
+        },
+        gaps: {
+          high_gap: ['Yüksek Açık', 'Yüksek Açık'],
+          emerging_gap: ['Gelişen Açık', 'Gelişen'],
+          well_supported: ['Destekleniyor', 'Destekli'],
+          privacy_masked: ['Gizlilik Korumalı (<5)', 'Gizli (<5)'],
+        },
+      };
+      I18N.uk = {
+        ...I18N.en,
+        skip: 'Перейти до основного вмісту',
+        tagline: 'Карта інклюзивності громад · Один світ. Ніхто не невидимий.',
+        ind: 'Особа', org: 'Організація / НГО',
+        mapView: 'Карта', accList: 'Доступний список',
+        largeText: 'Великий текст', highContrast: 'Високий контраст',
+        safetyQa: 'Безпека і QA', urgentHelp: 'Термінова допомога',
+        supportNeed: 'Потреба', allNeeds: 'Усі', language: 'Мова', anyLang: 'Будь-яка мова',
+        format: 'Формат', sort: 'Сортувати', reset: 'Скинути',
+        layerGaps: 'Дефіцит участі', layerActs: 'Спільноти та події', layerHigh: 'Високий дефіцит',
+        openTable: 'Відкрити таблицю', mapApi: 'API карти',
+        quickZone: 'Прогалини участі по районах (Натисніть для огляду)',
+        commHeading: (n) => `Спільноти та активності (${n})`,
+        rsvpBtn: 'Анонімна участь', goingAs: (a) => `Анонімно як ${a}`,
+        feedbackBtn: 'Відгук', reportBtn: 'Повідомити',
+        tableHeading: 'Зведені прогалини участі (Доступна таблиця)',
+        cats: {
+          international_students: 'Іноземні студенти',
+          senior_digital: 'Цифрова допомога літнім',
+          study_buddies: 'Партнери для навчання',
+          remote_workers: 'Віддалені працівники',
+          peer_support: 'Рівна підтримка',
+          language_exchange: 'Мовний обмін',
+          accessible_online: 'Доступні онлайн-простори',
+        },
+        gaps: {
+          high_gap: ['Високий дефіцит', 'Високий дефіцит'],
+          emerging_gap: ['Зростаюча потреба', 'Зростаюча'],
+          well_supported: ['Добре підтримано', 'Підтримано'],
+          privacy_masked: ['Приватність захищена (<5)', 'Приховано (<5)'],
+        },
+      };
+
+      const GAP_STYLE = {
+        high_gap: { stroke: '#7e22ce', fill: '#9333ea', opacity: 0.32, badgeBg: '#f3e8ff', badgeText: '#6b21a8', sym: '▲' },
+        emerging_gap: { stroke: '#b45309', fill: '#d97706', opacity: 0.25, badgeBg: '#fef3c7', badgeText: '#92400e', sym: '◆' },
+        well_supported: { stroke: '#0f766e', fill: '#14b8a6', opacity: 0.2, badgeBg: '#ccfbf1', badgeText: '#115e59', sym: '●' },
+        privacy_masked: { stroke: '#475569', fill: '#94a3b8', opacity: 0.16, badgeBg: '#e2e8f0', badgeText: '#334155', sym: '⛨' },
+      };
+
+      const TILE_PROVIDERS = {
+        voyager: { url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', attr: '&copy; OpenStreetMap &copy; CARTO' },
+        osm: { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attr: '&copy; OpenStreetMap contributors' },
+        light: { url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', attr: '&copy; OpenStreetMap &copy; CARTO' },
+      };
+
+      const SEED_ZONES = [
+        { id: 'zone-maxvorstadt', name: 'Maxvorstadt University Quarter', district: 'Central Campus', description: 'High concentration of newly arrived international students and solo learners seeking welcoming entry points.', polygon: [[48.155,11.557],[48.155,11.579],[48.144,11.579],[48.144,11.557]], center: [48.1495,11.568], svgPoints: '260,175 375,175 375,250 260,250', demandCount: 38, demandByCategory: { international_students: 21, study_buddies: 11, language_exchange: 6 } },
+        { id: 'zone-garching', name: 'TUM Garching Campus', district: 'North Research Hub', description: 'STEM campus outside the city center where newcomers often struggle to find casual peer communities.', polygon: [[48.18,11.584],[48.18,11.608],[48.168,11.608],[48.168,11.584]], center: [48.174,11.595], svgPoints: '395,25 535,25 535,98 395,98', demandCount: 31, demandByCategory: { international_students: 16, study_buddies: 11, peer_support: 4 } },
+        { id: 'zone-sendling', name: 'Sendling Senior District', district: 'South-West', description: 'Residential neighborhood with many older adults requesting patient digital literacy and social hours.', polygon: [[48.124,11.53],[48.124,11.554],[48.112,11.554],[48.112,11.53]], center: [48.118,11.542], svgPoints: '125,315 265,315 265,405 125,405', demandCount: 27, demandByCategory: { senior_digital: 18, peer_support: 9 } },
+        { id: 'zone-schwabing', name: 'Schwabing West', district: 'North-Central', description: 'Remote workers and newcomers reporting daytime isolation and looking for low-pressure co-working.', polygon: [[48.168,11.565],[48.168,11.587],[48.157,11.587],[48.157,11.565]], center: [48.163,11.576], svgPoints: '285,85 405,85 405,160 285,160', demandCount: 18, demandByCategory: { remote_workers: 11, peer_support: 7 } },
+        { id: 'zone-neuhausen', name: 'Neuhausen-Nymphenburg', district: 'West', description: 'Active neighborhood hubs offering regular multilingual cafés and buddy circles.', polygon: [[48.158,11.522],[48.158,11.546],[48.146,11.546],[48.146,11.522]], center: [48.152,11.534], svgPoints: '75,165 215,165 215,255 75,255', demandCount: 11, demandByCategory: { language_exchange: 6, study_buddies: 5 } },
+        { id: 'zone-haidhausen', name: 'Au-Haidhausen', district: 'East', description: 'Growing requests for accessible evening hybrid spaces and quiet neurodivergent-friendly meetups.', polygon: [[48.139,11.587],[48.139,11.61],[48.127,11.61],[48.127,11.587]], center: [48.133,11.598], svgPoints: '445,255 585,255 585,338 445,338', demandCount: 15, demandByCategory: { accessible_online: 8, language_exchange: 7 } },
+        { id: 'zone-bogenhausen', name: 'Bogenhausen', district: 'North-East', description: 'Steady community programs supporting older residents and language tandems.', polygon: [[48.156,11.602],[48.156,11.625],[48.144,11.625],[48.144,11.602]], center: [48.15,11.614], svgPoints: '525,145 665,145 665,232 525,232', demandCount: 9, demandByCategory: { senior_digital: 5, peer_support: 4 } },
+        { id: 'zone-giesing', name: 'Untergiesing', district: 'South-East', description: 'Low check-in volume area. Individual signals stay strictly masked below k=5.', polygon: [[48.122,11.566],[48.122,11.588],[48.11,11.588],[48.11,11.566]], center: [48.116,11.577], svgPoints: '310,330 435,330 435,415 310,415', demandCount: 3, demandByCategory: { peer_support: 2, remote_workers: 1 } },
+      ];
+
+      const SEED_ACTIVITIES = [
+        { id: 'act-india-germany-tea', title: 'India-to-Germany Newcomer Tea & Study Buddy Circle', organizer: 'Munich Student Welcome Collective', type: 'event', category: 'international_students', zoneId: 'zone-maxvorstadt', locationLabel: 'TUM Main Building Courtyard Room 104', coordinates: [48.1497,11.5678], svgPos: [315,210], format: 'in_person', scheduleLabel: 'Thu 17:30 CET', isoDate: '2026-12-10T17:30:00Z', languages: ['English','Hindi','German'], accessibilityFlags: ['anonymous_friendly','wheelchair_accessible','sensory_friendly'], description: 'Low-pressure welcome table for international students adjusting to Munich. Join anonymously with an alias first.', welcomingScore: 4.9, feedbackCount: 18, aiRecommended: true, aiMatchReason: 'Matches newcomer student needs, English/Hindi support, and anonymous-first entry.' },
+        { id: 'act-garching-study-pod', title: 'Late-Afternoon Quiet Study Buddy Pod', organizer: 'Open Campus Peer Network', type: 'community', category: 'study_buddies', zoneId: 'zone-garching', locationLabel: 'Garching Library Annex & Discord', coordinates: [48.1745,11.594], svgPos: [458,60], format: 'hybrid', scheduleLabel: 'Mon & Wed 16:00 CET', isoDate: '2026-12-09T16:00:00Z', languages: ['English','German'], accessibilityFlags: ['anonymous_friendly','sensory_friendly','online_hybrid'], description: '25-minute silent study sprints followed by optional 10-minute tea check-ins.', welcomingScore: 4.7, feedbackCount: 11, aiRecommended: true, aiMatchReason: 'High compatibility for solo learners seeking quiet accountability.' },
+        { id: 'act-sendling-digital-desk', title: 'Senior Smartphone & Online Banking Help Desk', organizer: 'Nachbarschaftshilfe Sendling NGO', type: 'support_hub', category: 'senior_digital', zoneId: 'zone-sendling', locationLabel: 'Sendling Community Library, Ground Floor', coordinates: [48.1186,11.5425], svgPos: [195,355], format: 'in_person', scheduleLabel: 'Tue & Fri 10:30 CET', isoDate: '2026-12-08T10:30:00Z', languages: ['German','Turkish','English'], accessibilityFlags: ['senior_friendly','wheelchair_accessible','anonymous_friendly'], description: 'Patient 1-on-1 volunteers help older adults set up video calls, accessibility fonts, and safe online services.', welcomingScore: 4.9, feedbackCount: 24 },
+        { id: 'act-schwabing-cowork', title: 'Silent Co-Working & Lunch Table for Remote Workers', organizer: 'Schwabing Open Table', type: 'event', category: 'remote_workers', zoneId: 'zone-schwabing', locationLabel: 'Kulturhaus Schwabing, Room B', coordinates: [48.1632,11.5758], svgPos: [325,118], format: 'in_person', scheduleLabel: 'Wed 11:00 CET', isoDate: '2026-12-09T11:00:00Z', languages: ['English','German','Spanish'], accessibilityFlags: ['anonymous_friendly','sensory_friendly'], description: 'Bring your laptop, work alongside others in a calm room, and join an optional lunch.', welcomingScore: 4.6, feedbackCount: 9 },
+        { id: 'act-schwabing-listening', title: 'Anonymous-First Peer Listening Circle', organizer: 'SafeSpace Munich', type: 'support_hub', category: 'peer_support', zoneId: 'zone-schwabing', locationLabel: 'Hybrid — Schwabing Studio & Encrypted Audio', coordinates: [48.161,11.579], svgPos: [368,128], format: 'hybrid', scheduleLabel: 'Sun 18:00 CET', isoDate: '2026-12-13T18:00:00Z', languages: ['English','German'], accessibilityFlags: ['anonymous_friendly','sensory_friendly','screen_reader_friendly','online_hybrid'], description: 'Moderated peer circle where you can just listen or speak under an alias.', welcomingScore: 4.8, feedbackCount: 15, aiRecommended: true, aiMatchReason: 'Supports listen-only anonymous participation before building trust.' },
+        { id: 'act-neuhausen-tandem', title: 'Neuhausen Multilingual Café Tandem', organizer: 'Rotkreuzplatz Neighbors', type: 'event', category: 'language_exchange', zoneId: 'zone-neuhausen', locationLabel: 'Stadtteilzentrum Neuhausen', coordinates: [48.1522,11.5345], svgPos: [120,200], format: 'in_person', scheduleLabel: 'Sat 15:00 CET', isoDate: '2026-12-12T15:00:00Z', languages: ['German','English','Ukrainian','Spanish'], accessibilityFlags: ['wheelchair_accessible','anonymous_friendly'], description: 'Beginner-friendly table cards make starting conversations easy.', welcomingScore: 4.7, feedbackCount: 19 },
+        { id: 'act-haidhausen-screenreader', title: 'Accessible Screen-Reader & Text-First Tech Club', organizer: 'Inclusive Digital Commons', type: 'community', category: 'accessible_online', zoneId: 'zone-haidhausen', locationLabel: 'Online Accessible Room (Alt-text & Captions)', coordinates: [48.1335,11.5975], svgPos: [495,286], format: 'online', scheduleLabel: 'Tue 19:00 CET', isoDate: '2026-12-08T19:00:00Z', languages: ['English','German'], accessibilityFlags: ['screen_reader_friendly','anonymous_friendly','online_hybrid','sensory_friendly'], description: 'Built for blind, low-vision, and neurodivergent community members. Live captions and keyboard-only navigation.', welcomingScore: 4.9, feedbackCount: 16 },
+        { id: 'act-bogenhausen-digital', title: 'Bogenhausen Tablet & Video-Call Café for Seniors', organizer: 'SilverConnect NGO', type: 'support_hub', category: 'senior_digital', zoneId: 'zone-bogenhausen', locationLabel: 'Arabellapark Senior Center', coordinates: [48.1504,11.6142], svgPos: [576,178], format: 'in_person', scheduleLabel: 'Mon 14:00 CET', isoDate: '2026-12-14T14:00:00Z', languages: ['German'], accessibilityFlags: ['senior_friendly','wheelchair_accessible'], description: 'Large-print guides and calm volunteers for older residents learning smartphones.', welcomingScore: 4.8, feedbackCount: 13 },
+      ];
+
+      const state = {
+        lang: 'en',
+        zones: structuredClone(SEED_ZONES),
+        activities: structuredClone(SEED_ACTIVITIES),
+        reports: [{ id: 'rep-seed-1', targetId: 'act-neuhausen-tandem', targetTitle: 'Neuhausen Multilingual Café Tandem', reason: 'accessibility_barrier', severity: 'low', details: 'Side entrance ramp sign updated.', status: 'resolved' }],
+        feedback: [{ id: 'fb-seed-1', activityId: 'act-india-germany-tea', activityTitle: 'India-to-Germany Newcomer Tea & Study Buddy Circle', welcomingRating: 5, accessibilityAccuracy: 'accurate', comment: 'Very welcoming hosts.' }],
+        rsvps: {},
+        signalRateLimit: new Set(),
+        lens: 'individual',
+        viewMode: 'map',
+        largeText: false,
+        highContrast: false,
+        showGapsLayer: true,
+        showActivitiesLayer: true,
+        onlyHighGapMap: false,
+        provider: 'voyager',
+        googleKey: sessionStorage.getItem('invisible_gmaps_key') || '',
+        selectedZoneId: null,
+        selectedActivityId: null,
+        filters: { search: '', category: 'all', language: 'all', format: 'all', accessibility: [], onlyHighGap: false, sortBy: 'ai_match' },
+      };
+
+      let leafletMap = null;
+      let leafletTiles = null;
+      let leafletZoneLayer = null;
+      let leafletPinLayer = null;
+      let googleMapInstance = null;
+      let googleOverlays = [];
+      let toastTimer = null;
+
+      function tr() { return I18N[state.lang] || I18N.en; }
+      function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+      function showToast(msg) {
+        const el = document.getElementById('toast-banner');
+        el.textContent = msg;
+        el.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.add('hidden'), 4500);
+      }
+
+      function getQuarantinedIds() {
+        const counts = new Map();
+        state.reports.forEach((r) => { if (r.status !== 'resolved') counts.set(r.targetId, (counts.get(r.targetId) || 0) + 1); });
+        const set = new Set();
+        counts.forEach((c, id) => { if (c >= QUARANTINE_THRESHOLD) set.add(id); });
+        return set;
+      }
+
+      function computeZoneGaps(activeActs) {
+        return state.zones.map((z) => {
+          const zActs = activeActs.filter((a) => a.zoneId === z.id);
+          const supplyCount = zActs.length;
+          if (z.demandCount < K_THRESHOLD) {
+            return { ...z, isPrivacyProtected: true, demandCount: null, demandByCategory: null, supplyCount, gapScore: null, gapLevel: 'privacy_masked', topUnmetCategory: null };
+          }
+          const gapScore = Number((z.demandCount / (supplyCount + 1)).toFixed(2));
+          const gapLevel = gapScore >= 12 ? 'high_gap' : gapScore >= 5 ? 'emerging_gap' : 'well_supported';
+          let topCat = null, maxP = -Infinity;
+          Object.entries(z.demandByCategory).forEach(([cat, d]) => {
+            const s = zActs.filter((a) => a.category === cat).length;
+            const p = d / (s + 1);
+            if (p > maxP) { maxP = p; topCat = cat; }
+          });
+          return { ...z, isPrivacyProtected: false, supplyCount, gapScore, gapLevel, topUnmetCategory: topCat };
+        });
+      }
+
+      function filterActivities(zoneGaps, quarantinedIds) {
+        const gapMap = new Map(zoneGaps.map((z) => [z.id, z]));
+        const q = state.filters.search.trim().toLowerCase();
+        return state.activities.filter((a) => {
+          if (quarantinedIds.has(a.id)) return false;
+          if (state.selectedZoneId && a.zoneId !== state.selectedZoneId) return false;
+          if (state.filters.category !== 'all' && a.category !== state.filters.category) return false;
+          if (state.filters.language !== 'all' && !a.languages.includes(state.filters.language)) return false;
+          if (state.filters.format === 'in_person' && a.format !== 'in_person') return false;
+          if (state.filters.format === 'online_hybrid' && a.format !== 'online' && a.format !== 'hybrid') return false;
+          if (state.filters.accessibility.length && !state.filters.accessibility.every((f) => a.accessibilityFlags.includes(f))) return false;
+          if (state.filters.onlyHighGap && gapMap.get(a.zoneId)?.gapLevel !== 'high_gap') return false;
+          if (q && ![a.title, a.organizer, a.description, a.locationLabel, ...a.languages].join(' ').toLowerCase().includes(q)) return false;
+          return true;
+        }).sort((a, b) => {
+          if (state.filters.sortBy === 'ai_match') { const d = Number(Boolean(b.aiRecommended)) - Number(Boolean(a.aiRecommended)); return d !== 0 ? d : b.welcomingScore - a.welcomingScore; }
+          if (state.filters.sortBy === 'gap_priority') return (gapMap.get(b.zoneId)?.gapScore ?? -1) - (gapMap.get(a.zoneId)?.gapScore ?? -1);
+          if (state.filters.sortBy === 'soonest') return a.isoDate.localeCompare(b.isoDate);
+          return b.welcomingScore - a.welcomingScore;
+        });
+      }
+
+      function initLeafletIfReady() {
+        if (!window.L) return false;
+        if (!leafletMap) {
+          leafletMap = L.map('leaflet-map-host', { center: [48.144, 11.576], zoom: 12 });
+          const cfg = TILE_PROVIDERS[state.provider] || TILE_PROVIDERS.voyager;
+          leafletTiles = L.tileLayer(cfg.url, { attribution: cfg.attr, maxZoom: 19 }).addTo(leafletMap);
+          leafletZoneLayer = L.layerGroup().addTo(leafletMap);
+          leafletPinLayer = L.layerGroup().addTo(leafletMap);
+        }
+        return true;
+      }
+
+      function renderLeafletLayers(zoneGaps, visibleActs) {
+        const T = tr();
+        const cfg = TILE_PROVIDERS[state.provider] || TILE_PROVIDERS.voyager;
+        if (leafletTiles) leafletMap.removeLayer(leafletTiles);
+        leafletTiles = L.tileLayer(cfg.url, { attribution: cfg.attr, maxZoom: 19 }).addTo(leafletMap);
+
+        leafletZoneLayer.clearLayers();
+        leafletPinLayer.clearLayers();
+
+        if (state.showGapsLayer) {
+          zoneGaps.forEach((z) => {
+            if (state.onlyHighGapMap && z.gapLevel !== 'high_gap') return;
+            const st = GAP_STYLE[z.gapLevel];
+            const isSel = z.id === state.selectedZoneId;
+            const poly = L.polygon(z.polygon, {
+              color: st.stroke, weight: isSel ? 3.5 : 1.75,
+              dashArray: z.isPrivacyProtected ? '6 5' : undefined,
+              fillColor: st.fill, fillOpacity: isSel ? st.opacity + 0.14 : st.opacity,
+            });
+            const label = T.gaps[z.gapLevel][0];
+            poly.bindTooltip(`<strong>${esc(z.name)}</strong><br/>${st.sym} ${esc(label)}<br/>${z.isPrivacyProtected ? esc(T.protected) : `${z.demandCount} ${esc(T.signals)} · ${z.supplyCount} ${esc(T.active)}`}`, { sticky: true });
+            poly.on('click', () => { state.selectedZoneId = state.selectedZoneId === z.id ? null : z.id; state.selectedActivityId = null; render(); });
+            poly.addTo(leafletZoneLayer);
+          });
+        }
+
+        if (state.showActivitiesLayer) {
+          visibleActs.forEach((a) => {
+            const isSel = a.id === state.selectedActivityId;
+            const icon = L.divIcon({
+              className: 'invisible-pin-wrapper',
+              html: `<div class="custom-map-pin ${a.aiRecommended ? 'custom-map-pin--ai' : 'custom-map-pin--default'} ${isSel ? 'custom-map-pin--selected' : ''}">${a.type === 'support_hub' ? 'H' : a.type === 'community' ? 'C' : 'E'}</div>`,
+              iconSize: [28, 28], iconAnchor: [14, 14],
+            });
+            const m = L.marker(a.coordinates, { icon });
+            m.bindTooltip(`<strong>${esc(a.title)}</strong><br/>${esc(a.scheduleLabel)} · ${esc(a.locationLabel)}`);
+            m.on('click', () => { state.selectedActivityId = a.id; state.selectedZoneId = a.zoneId; render(); });
+            m.addTo(leafletPinLayer);
+          });
+        }
+      }
+
+      function renderGoogleMap(zoneGaps, visibleActs) {
+        const host = document.getElementById('google-map-host');
+        if (!window.google || !window.google.maps) {
+          const s = document.createElement('script');
+          s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(state.googleKey)}&v=weekly`;
+          s.onload = () => renderGoogleMap(zoneGaps, visibleActs);
+          s.onerror = () => { state.provider = 'voyager'; showToast('Google Maps key failed to load; reverted to Free Carto Voyager.'); render(); };
+          document.head.appendChild(s);
+          return;
+        }
+        if (!googleMapInstance) {
+          googleMapInstance = new google.maps.Map(host, { center: { lat: 48.144, lng: 11.576 }, zoom: 12 });
+        }
+        googleOverlays.forEach((o) => o.setMap(null));
+        googleOverlays = [];
+        if (state.showGapsLayer) {
+          zoneGaps.forEach((z) => {
+            if (state.onlyHighGapMap && z.gapLevel !== 'high_gap') return;
+            const st = GAP_STYLE[z.gapLevel];
+            const poly = new google.maps.Polygon({
+              paths: z.polygon.map(([lat, lng]) => ({ lat, lng })),
+              strokeColor: st.stroke, strokeWeight: z.id === state.selectedZoneId ? 3.5 : 1.75,
+              fillColor: st.fill, fillOpacity: st.opacity, map: googleMapInstance,
+            });
+            poly.addListener('click', () => { state.selectedZoneId = state.selectedZoneId === z.id ? null : z.id; render(); });
+            googleOverlays.push(poly);
+          });
+        }
+        if (state.showActivitiesLayer) {
+          visibleActs.forEach((a) => {
+            const m = new google.maps.Marker({
+              position: { lat: a.coordinates[0], lng: a.coordinates[1] },
+              map: googleMapInstance, title: a.title,
+              label: a.type === 'support_hub' ? 'H' : a.type === 'community' ? 'C' : 'E',
+            });
+            m.addListener('click', () => { state.selectedActivityId = a.id; state.selectedZoneId = a.zoneId; render(); });
+            googleOverlays.push(m);
+          });
+        }
+      }
+
+      function renderMap(zoneGaps, visibleActs) {
+        const leafHost = document.getElementById('leaflet-map-host');
+        const gHost = document.getElementById('google-map-host');
+        const svgHost = document.getElementById('svg-fallback-map');
+        if (state.provider === 'google' && state.googleKey) {
+          leafHost.classList.add('hidden');
+          svgHost.classList.add('hidden');
+          gHost.classList.remove('hidden');
+          renderGoogleMap(zoneGaps, visibleActs);
+          return;
+        }
+        gHost.classList.add('hidden');
+        if (initLeafletIfReady()) {
+          svgHost.classList.add('hidden');
+          leafHost.classList.remove('hidden');
+          renderLeafletLayers(zoneGaps, visibleActs);
+        } else {
+          leafHost.classList.add('hidden');
+          svgHost.classList.remove('hidden');
+          const zl = document.getElementById('svg-zones-layer');
+          const pl = document.getElementById('svg-pins-layer');
+          zl.innerHTML = ''; pl.innerHTML = '';
+          if (state.showGapsLayer) {
+            zoneGaps.forEach((z) => {
+              const st = GAP_STYLE[z.gapLevel];
+              const p = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+              p.setAttribute('points', z.svgPoints);
+              p.setAttribute('fill', st.fill); p.setAttribute('fill-opacity', String(st.opacity));
+              p.setAttribute('stroke', st.stroke); p.setAttribute('stroke-width', '2');
+              p.onclick = () => { state.selectedZoneId = z.id; render(); };
+              zl.appendChild(p);
+            });
+          }
+          if (state.showActivitiesLayer) {
+            visibleActs.forEach((a) => {
+              const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+              c.setAttribute('cx', String(a.svgPos[0])); c.setAttribute('cy', String(a.svgPos[1]));
+              c.setAttribute('r', '10'); c.setAttribute('fill', a.aiRecommended ? '#7e22ce' : '#0f766e');
+              c.onclick = () => { state.selectedActivityId = a.id; state.selectedZoneId = a.zoneId; render(); };
+              pl.appendChild(c);
+            });
+          }
+        }
+      }
+
+      function openGoogleKeyModal() {
+        const T = tr();
+        const root = document.getElementById('modal-root');
+        root.innerHTML = `
+          <div class="w-full max-w-md rounded-xl bg-[var(--card)] border border-[var(--border)] p-5 space-y-3 shadow-2xl" role="dialog" aria-modal="true">
+            <div class="flex justify-between items-center pb-2 border-b border-[var(--border)]">
+              <h2 class="text-base font-bold m-0">${esc(T.connectGKey)}</h2>
+              <button type="button" id="m-close" class="px-2 py-1 rounded text-xs border border-[var(--border)]">✕</button>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] m-0">Free CartoDB/OpenStreetMap maps run by default with zero key. Paste a Google Maps JS API key (Free Tier) to switch basemaps:</p>
+            <input id="gk-input" type="password" value="${esc(state.googleKey)}" placeholder="AIza..." class="w-full px-3 py-2 rounded text-xs border border-[var(--border)] bg-[var(--background)]" />
+            <div class="flex justify-between pt-2 border-t border-[var(--border)]">
+              <button type="button" id="gk-clear" class="px-3 py-1.5 rounded text-xs font-semibold border border-[var(--border)]">Use Free Map</button>
+              <button type="button" id="gk-save" class="px-3 py-1.5 rounded text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">Connect</button>
+            </div>
+          </div>`;
+        root.classList.remove('hidden');
+        document.getElementById('m-close').onclick = () => root.classList.add('hidden');
+        document.getElementById('gk-clear').onclick = () => { state.googleKey = ''; sessionStorage.removeItem('invisible_gmaps_key'); state.provider = 'voyager'; root.classList.add('hidden'); render(); };
+        document.getElementById('gk-save').onclick = () => {
+          const val = document.getElementById('gk-input').value.trim();
+          if (!val) return;
+          state.googleKey = val;
+          sessionStorage.setItem('invisible_gmaps_key', val);
+          state.provider = 'google';
+          root.classList.add('hidden');
+          render();
+        };
+      }
+
+      function renderStaticTranslations(activeActs) {
+        const T = tr();
+        document.documentElement.lang = state.lang;
+        document.getElementById('skip-link').textContent = T.skip;
+        document.getElementById('brand-tagline').textContent = T.tagline;
+        document.getElementById('lens-individual').textContent = T.ind;
+        document.getElementById('lens-organizer').textContent = T.org;
+        document.getElementById('view-map').textContent = T.mapView;
+        document.getElementById('view-list').textContent = T.accList;
+        document.getElementById('btn-large-text').textContent = T.largeText;
+        document.getElementById('btn-high-contrast').textContent = T.highContrast;
+        document.getElementById('lbl-safety-qa').textContent = T.safetyQa;
+        document.getElementById('btn-crisis-help').textContent = T.urgentHelp;
+
+        document.getElementById('lbl-search').textContent = T.searchPh;
+        document.getElementById('filter-search').placeholder = T.searchPh;
+        document.getElementById('btn-reset-filters').textContent = T.reset;
+        document.getElementById('lbl-support-need').textContent = T.supportNeed;
+        document.getElementById('lbl-language').textContent = T.language;
+        document.getElementById('lbl-format').textContent = T.format;
+        document.getElementById('lbl-sort').textContent = T.sort;
+
+        const catSel = document.getElementById('filter-category');
+        catSel.innerHTML = `<option value="all">${esc(T.allNeeds)}</option>` + Object.entries(T.cats).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
+        catSel.value = state.filters.category;
+
+        const langs = Array.from(new Set(activeActs.flatMap((a) => a.languages))).sort();
+        const langSel = document.getElementById('filter-language');
+        langSel.innerHTML = `<option value="all">${esc(T.anyLang)}</option>` + langs.map((l) => `<option value="${esc(l)}">${esc(l)}</option>`).join('');
+        langSel.value = langs.includes(state.filters.language) ? state.filters.language : 'all';
+
+        const fmtSel = document.getElementById('filter-format');
+        fmtSel.innerHTML = `<option value="all">${esc(T.fmtAll)}</option><option value="in_person">${esc(T.fmtIn)}</option><option value="online_hybrid">${esc(T.fmtOn)}</option>`;
+        fmtSel.value = state.filters.format;
+
+        const sortSel = document.getElementById('filter-sort');
+        sortSel.innerHTML = `<option value="ai_match">${esc(T.sAi)}</option><option value="gap_priority">${esc(T.sGap)}</option><option value="soonest">${esc(T.sSoon)}</option><option value="welcoming">${esc(T.sWel)}</option>`;
+        sortSel.value = state.filters.sortBy;
+
+        const pillWrap = document.getElementById('accessibility-pills');
+        const feat = ['anonymous_friendly', 'wheelchair_accessible', 'senior_friendly', 'sensory_friendly', 'screen_reader_friendly'];
+        pillWrap.innerHTML = feat.map((f) => {
+          const on = state.filters.accessibility.includes(f);
+          return `<button type="button" data-acc-pill="${f}" aria-pressed="${on}" class="px-2.5 py-1 rounded-full text-xs font-semibold border ${on ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'bg-[var(--content)] border-[var(--border)]'}">${esc(T.acc[f])}</button>`;
+        }).join('') + `<button type="button" id="pill-high-gap" aria-pressed="${state.filters.onlyHighGap}" class="px-2.5 py-1 rounded-full text-xs font-semibold border ${state.filters.onlyHighGap ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'bg-[var(--content)] border-[var(--border)]'}">${esc(T.highGapOnly)}</button>`;
+        pillWrap.querySelectorAll('[data-acc-pill]').forEach((b) => {
+          b.onclick = () => {
+            const f = b.getAttribute('data-acc-pill');
+            state.filters.accessibility = state.filters.accessibility.includes(f) ? state.filters.accessibility.filter((x) => x !== f) : [...state.filters.accessibility, f];
+            render();
+          };
+        });
+        document.getElementById('pill-high-gap').onclick = () => { state.filters.onlyHighGap = !state.filters.onlyHighGap; render(); };
+
+        document.getElementById('layer-gaps').textContent = T.layerGaps;
+        document.getElementById('layer-activities').textContent = T.layerActs;
+        document.getElementById('layer-high-only').textContent = T.layerHigh;
+        document.getElementById('lbl-map-api').textContent = `${T.mapApi}:`;
+        const provSel = document.getElementById('map-provider-select');
+        provSel.innerHTML = `<option value="voyager">${esc(T.bVoy)}</option><option value="osm">${esc(T.bOsm)}</option><option value="light">${esc(T.bLight)}</option><option value="google">${esc(T.bGoogle)}</option>`;
+        provSel.value = state.provider;
+        document.getElementById('btn-google-key').textContent = state.googleKey ? T.gKeyActive : T.connectGKey;
+        document.getElementById('btn-open-table-inline').textContent = T.openTable;
+        document.getElementById('lbl-privacy-shield').textContent = T.shieldLegend;
+        document.getElementById('quick-zone-heading').textContent = T.quickZone;
+        document.getElementById('lbl-rsvp-hint').textContent = T.rsvpHint;
+
+        document.getElementById('legend-chips').innerHTML = ['high_gap', 'emerging_gap', 'well_supported', 'privacy_masked'].map((lvl) => {
+          const st = GAP_STYLE[lvl];
+          return `<span class="px-2 py-0.5 rounded-full font-semibold border" style="background:${st.badgeBg};color:${st.badgeText};border-color:${st.stroke}">${st.sym} ${esc(T.gaps[lvl][1])}</span>`;
+        }).join('');
+
+        document.getElementById('lbl-table-heading').textContent = T.tableHeading;
+        document.getElementById('lbl-table-subtitle').textContent = T.tableSubtitle;
+        document.getElementById('lbl-table-caption').textContent = T.tableCaption;
+        document.getElementById('th-neighborhood').textContent = T.thHood;
+        document.getElementById('th-status').textContent = T.thStatus;
+        document.getElementById('th-demand').textContent = T.thDemand;
+        document.getElementById('th-supply').textContent = T.thSupply;
+        document.getElementById('th-need').textContent = T.thNeed;
+        document.getElementById('th-actions').textContent = T.thAct;
+      }
+
+      function renderCards(container, list, gapMap) {
+        const T = tr();
+        if (!list.length) {
+          container.innerHTML = `<div class="rounded-lg bg-[var(--content)] border border-[var(--border)] p-3.5 text-xs"><p class="font-semibold m-0">${esc(T.noMatch)}</p><p class="text-[var(--muted-foreground)] m-0 mt-1">${esc(T.noMatchBody)}</p></div>`;
+          return;
+        }
+        container.innerHTML = list.map((a) => {
+          const zg = gapMap.get(a.zoneId);
+          const st = zg ? GAP_STYLE[zg.gapLevel] : null;
+          const alias = state.rsvps[a.id];
+          return `
+            <article class="rounded-lg bg-[var(--background)] border ${state.selectedActivityId === a.id ? 'border-2 border-[var(--primary)]' : 'border-[var(--border)]'} p-3.5 space-y-2 hc-border">
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <div class="space-y-1">
+                  <div class="flex flex-wrap gap-1.5 items-center">
+                    <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-[var(--content)] border border-[var(--border)]">${esc(T.types[a.type])}</span>
+                    <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-[var(--content)] border border-[var(--border)]">${esc(T.cats[a.category])}</span>
+                    ${a.aiRecommended ? `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-[#f3e8ff] text-[#6b21a8] border border-[#7e22ce]">★ ${esc(T.aiMatch)}</span>` : ''}
+                    ${st ? `<span class="px-2 py-0.5 rounded-full text-xs font-bold border" style="background:${st.badgeBg};color:${st.badgeText};border-color:${st.stroke}">${st.sym} ${esc(T.gaps[zg.gapLevel][1])}</span>` : ''}
+                  </div>
+                  <h3 class="text-sm font-bold m-0">${esc(a.title)}</h3>
+                </div>
+                <button type="button" data-focus="${a.id}" class="px-2.5 py-1 rounded text-xs font-semibold border border-[var(--border)] bg-[var(--card)]">${esc(T.focus)}</button>
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)] m-0">${esc(a.description)}</p>
+              <div class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--muted-foreground)]">
+                <span>📅 ${esc(a.scheduleLabel)}</span>
+                <span>📍 ${esc(a.locationLabel)}</span>
+                <span>🌐 ${esc(a.languages.join(', '))}</span>
+              </div>
+              <div class="flex flex-wrap gap-1.5 pt-2 border-t border-[var(--border)]">
+                <button type="button" data-rsvp="${a.id}" class="px-2.5 py-1.5 rounded text-xs font-semibold ${alias ? 'bg-[var(--content)] border border-[var(--primary)]' : 'bg-[var(--primary)] text-[var(--primary-foreground)]'}">${alias ? esc(T.goingAs(alias)) : esc(T.rsvpBtn)}</button>
+                <button type="button" data-report="${a.id}" class="px-2.5 py-1.5 rounded text-xs font-semibold border border-[var(--border)] bg-[var(--card)]">${esc(T.reportBtn)}</button>
+              </div>
+            </article>`;
+        }).join('');
+        container.querySelectorAll('[data-focus]').forEach((b) => b.onclick = () => { const id = b.getAttribute('data-focus'); const act = state.activities.find((x) => x.id === id); state.selectedActivityId = id; if (act) state.selectedZoneId = act.zoneId; render(); });
+        container.querySelectorAll('[data-rsvp]').forEach((b) => b.onclick = () => {
+          const id = b.getAttribute('data-rsvp');
+          if (state.rsvps[id]) { delete state.rsvps[id]; } else { state.rsvps[id] = 'Quiet Cedar #' + ((Date.now() % 89) + 10); }
+          render();
+        });
+        container.querySelectorAll('[data-report]').forEach((b) => b.onclick = () => {
+          const id = b.getAttribute('data-report');
+          const act = state.activities.find((x) => x.id === id);
+          state.reports.unshift({ id: 'rep-' + Date.now(), targetId: id, targetTitle: act.title, status: 'open', details: 'Reported via preview', severity: 'medium' });
+          render();
+        });
+      }
+
+      function render() {
+        const T = tr();
+        document.documentElement.classList.toggle('large-text-mode', state.largeText);
+        document.documentElement.classList.toggle('hc-mode', state.highContrast);
+
+        const qIds = getQuarantinedIds();
+        const activeActs = state.activities.filter((a) => !qIds.has(a.id));
+        const zoneGaps = computeZoneGaps(activeActs);
+        const gapMap = new Map(zoneGaps.map((z) => [z.id, z]));
+        const visibleActs = filterActivities(zoneGaps, qIds);
+
+        renderStaticTranslations(activeActs);
+
+        const setSeg = (id, on) => { const el = document.getElementById(id); el.setAttribute('aria-pressed', String(on)); el.className = `px-2.5 py-1.5 rounded-md text-xs font-semibold ${on ? 'bg-[var(--card)] text-[var(--foreground)] shadow-sm border border-[var(--border)]' : 'text-[var(--muted-foreground)]'}`; };
+        setSeg('lens-individual', state.lens === 'individual');
+        setSeg('lens-organizer', state.lens === 'organizer');
+        setSeg('view-map', state.viewMode === 'map');
+        setSeg('view-list', state.viewMode === 'list');
+        document.getElementById('open-report-badge').textContent = String(state.reports.filter((r) => r.status !== 'resolved').length);
+
+        const qb = document.getElementById('quarantine-banner');
+        if (qIds.size > 0) { qb.textContent = T.quarantineNotice(qIds.size); qb.classList.remove('hidden'); } else { qb.classList.add('hidden'); }
+
+        if (state.viewMode === 'map') {
+          document.getElementById('map-view-container').classList.remove('hidden');
+          document.getElementById('list-view-container').classList.add('hidden');
+          const setLayer = (id, on) => { const el = document.getElementById(id); el.setAttribute('aria-pressed', String(on)); el.className = `px-2.5 py-1 rounded-full text-xs font-semibold border ${on ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'bg-[var(--content)] border-[var(--border)]'}`; };
+          setLayer('layer-gaps', state.showGapsLayer);
+          setLayer('layer-activities', state.showActivitiesLayer);
+          setLayer('layer-high-only', state.onlyHighGapMap);
+          renderMap(zoneGaps, visibleActs);
+
+          const quickGrid = document.getElementById('quick-zone-grid');
+          quickGrid.innerHTML = zoneGaps.map((z) => {
+            const st = GAP_STYLE[z.gapLevel];
+            return `<button type="button" data-qz="${z.id}" class="text-left p-2.5 rounded-lg border ${z.id === state.selectedZoneId ? 'border-2 border-[var(--primary)] bg-[var(--content)]' : 'border-[var(--border)] bg-[var(--background)]'}"><span class="inline-block px-1.5 py-0.5 rounded-full text-xs font-bold border mb-1" style="background:${st.badgeBg};color:${st.badgeText};border-color:${st.stroke}">${st.sym} ${esc(T.gaps[z.gapLevel][1])}</span><div class="text-xs font-bold truncate">${esc(z.name)}</div><div class="text-xs text-[var(--muted-foreground)]">${z.isPrivacyProtected ? esc(T.protected) : `${z.demandCount} ${esc(T.signals)} · ${z.supplyCount} ${esc(T.active)}`}</div></button>`;
+          }).join('');
+          quickGrid.querySelectorAll('[data-qz]').forEach((b) => b.onclick = () => { const id = b.getAttribute('data-qz'); state.selectedZoneId = state.selectedZoneId === id ? null : id; render(); });
+
+          const panel = document.getElementById('zone-insight-panel');
+          const sel = zoneGaps.find((z) => z.id === state.selectedZoneId);
+          if (!sel) { panel.classList.add('hidden'); } else {
+            panel.classList.remove('hidden');
+            const st = GAP_STYLE[sel.gapLevel];
+            panel.innerHTML = `
+              <div class="flex justify-between items-start gap-2">
+                <div><span class="px-2 py-0.5 rounded-full text-xs font-bold border" style="background:${st.badgeBg};color:${st.badgeText};border-color:${st.stroke}">${st.sym} ${esc(T.gaps[sel.gapLevel][0])}</span><h2 class="text-base font-bold m-0 mt-1">${esc(sel.name)}</h2></div>
+                <button type="button" id="btn-cz" class="px-2.5 py-1 rounded text-xs font-semibold border border-[var(--border)] bg-[var(--content)]">${esc(T.close)}</button>
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)] m-0">${esc(sel.description)}</p>
+              ${sel.isPrivacyProtected
+                ? `<div class="rounded-lg p-3 border border-[#475569] bg-[#e2e8f0] text-[#1e293b] text-xs"><div class="font-bold">🔒 ${esc(T.privacyTitle)} (k=${K_THRESHOLD})</div><div>${esc(T.privacyBody)}</div></div>`
+                : `<div class="grid grid-cols-3 gap-2"><div class="p-2 rounded bg-[var(--content)]"><div class="text-xs">${esc(T.statSignals)}</div><div class="text-lg font-extrabold">${sel.demandCount}</div></div><div class="p-2 rounded bg-[var(--content)]"><div class="text-xs">${esc(T.statSupply)}</div><div class="text-lg font-extrabold">${sel.supplyCount}</div></div><div class="p-2 rounded bg-[var(--content)]"><div class="text-xs">${esc(T.statScore)}</div><div class="text-lg font-extrabold">${sel.gapScore}</div></div></div>`}
+              <button type="button" id="btn-sig" class="px-3 py-1.5 rounded text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">${esc(T.addSignal)}</button>`;
+            document.getElementById('btn-cz').onclick = () => { state.selectedZoneId = null; render(); };
+            document.getElementById('btn-sig').onclick = () => {
+              const target = state.zones.find((x) => x.id === sel.id);
+              target.demandCount += 1;
+              showToast('+1 anonymous signal recorded');
+              render();
+            };
+          }
+
+          document.getElementById('discovery-heading').textContent = T.commHeading(visibleActs.length);
+          renderCards(document.getElementById('activity-list'), visibleActs, gapMap);
+        } else {
+          document.getElementById('map-view-container').classList.add('hidden');
+          document.getElementById('list-view-container').classList.remove('hidden');
+          const tbody = document.getElementById('accessible-table-body');
+          tbody.innerHTML = [...zoneGaps].sort((a, b) => (b.gapScore ?? -1) - (a.gapScore ?? -1)).map((z) => {
+            const st = GAP_STYLE[z.gapLevel];
+            return `<tr class="border-b border-[var(--border)]"><td class="px-3 py-2.5"><strong>${esc(z.name)}</strong></td><td class="px-3 py-2.5"><span class="px-2 py-0.5 rounded-full text-xs font-bold border" style="background:${st.badgeBg};color:${st.badgeText};border-color:${st.stroke}">${st.sym} ${esc(T.gaps[z.gapLevel][0])}</span></td><td class="px-3 py-2.5">${z.isPrivacyProtected ? esc(T.protected) : `${z.demandCount} ${esc(T.signals)}`}</td><td class="px-3 py-2.5">${z.supplyCount} ${esc(T.active)}</td><td class="px-3 py-2.5">${z.isPrivacyProtected ? esc(T.withheld) : z.topUnmetCategory ? esc(T.cats[z.topUnmetCategory]) : esc(T.balanced)}</td><td class="px-3 py-2.5"><button type="button" data-ti="${z.id}" class="px-2 py-1 rounded text-xs font-semibold border border-[var(--border)]">${esc(T.inspectMap)}</button></td></tr>`;
+          }).join('');
+          tbody.querySelectorAll('[data-ti]').forEach((b) => b.onclick = () => { state.selectedZoneId = b.getAttribute('data-ti'); state.viewMode = 'map'; render(); });
+          document.getElementById('list-discovery-heading').textContent = T.commHeading(visibleActs.length);
+          renderCards(document.getElementById('list-activity-cards'), visibleActs, gapMap);
+        }
+      }
+
+      document.getElementById('page-lang-select').onchange = (e) => { state.lang = e.target.value; render(); };
+      document.getElementById('filter-language').onchange = (e) => {
+        state.filters.language = e.target.value;
+        if (FILTER_LANG_TO_UI[e.target.value]) {
+          state.lang = FILTER_LANG_TO_UI[e.target.value];
+          document.getElementById('page-lang-select').value = state.lang;
+        }
+        render();
+      };
+      document.getElementById('lens-individual').onclick = () => { state.lens = 'individual'; render(); };
+      document.getElementById('lens-organizer').onclick = () => { state.lens = 'organizer'; render(); };
+      document.getElementById('view-map').onclick = () => { state.viewMode = 'map'; render(); };
+      document.getElementById('view-list').onclick = () => { state.viewMode = 'list'; render(); };
+      document.getElementById('btn-open-table-inline').onclick = () => { state.viewMode = 'list'; render(); };
+      document.getElementById('btn-large-text').onclick = () => { state.largeText = !state.largeText; render(); };
+      document.getElementById('btn-high-contrast').onclick = () => { state.highContrast = !state.highContrast; render(); };
+      document.getElementById('layer-gaps').onclick = () => { state.showGapsLayer = !state.showGapsLayer; render(); };
+      document.getElementById('layer-activities').onclick = () => { state.showActivitiesLayer = !state.showActivitiesLayer; render(); };
+      document.getElementById('layer-high-only').onclick = () => { state.onlyHighGapMap = !state.onlyHighGapMap; render(); };
+      document.getElementById('map-provider-select').onchange = (e) => {
+        if (e.target.value === 'google' && !state.googleKey) { openGoogleKeyModal(); return; }
+        state.provider = e.target.value; render();
+      };
+      document.getElementById('btn-google-key').onclick = openGoogleKeyModal;
+      document.getElementById('filter-search').oninput = (e) => { state.filters.search = e.target.value; render(); };
+      document.getElementById('filter-category').onchange = (e) => { state.filters.category = e.target.value; render(); };
+      document.getElementById('filter-format').onchange = (e) => { state.filters.format = e.target.value; render(); };
+      document.getElementById('filter-sort').onchange = (e) => { state.filters.sortBy = e.target.value; render(); };
+      document.getElementById('btn-reset-filters').onclick = () => {
+        state.filters = { search: '', category: 'all', language: 'all', format: 'all', accessibility: [], onlyHighGap: false, sortBy: 'ai_match' };
+        state.selectedZoneId = null; document.getElementById('filter-search').value = ''; render();
+      };
+      document.getElementById('btn-toggle-filters').onclick = () => {
+        const panel = document.getElementById('advanced-filters');
+        panel.classList.toggle('hidden');
+      };
+
+      render();
+    })();
+  </script>
+</body>
+</html>
